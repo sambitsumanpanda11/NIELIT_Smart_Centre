@@ -235,12 +235,6 @@ The platform is being developed incrementally, with an emphasis on modular archi
 - [x] PC occupancy monitoring
 - [x] Resource utilisation and scheduling foundation
 - [x] Robotics & IoT Virtual Laboratory dashboard
-- [x] Arduino Uno R3 3D Explorer implementation
-- [ ] Circuit Design and Simulation
-- [ ] Robotics and Automation modules
-- [ ] IoT Virtual Laboratory expansion
-- [ ] Drone Technology Laboratory
-- [ ] Integrated practical learning activities
 
 ## Future Scope
 
