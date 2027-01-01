@@ -52,22 +52,6 @@ The platform aims to help administrators, faculty members, and staff monitor ope
 
 An independent virtual engineering laboratory designed to support practical learning through interactive 3D environments.
 
-**Current implementation:**
-- Arduino Uno R3 3D Board Explorer.
-- Interactive component identification.
-- Component information inspector.
-- Searchable pin inspector.
-- Digital and analog pin identification.
-- 3D camera controls and board visualisation.
-
-**Planned expansion:**
-- Electronics and Microcontroller Laboratory.
-- Circuit Design and Simulation.
-- Robotics and Automation.
-- IoT Development Laboratory.
-- Drone Technology Laboratory.
-- Learning Activities and Practical Experiments.
-
 ---
 
 ## Technology Stack
