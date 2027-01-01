@@ -1,0 +1,489 @@
+import csv
+import io
+
+from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+from app.models.database_models import Schedule
+
+
+
+from app.database import get_db
+from app.models.database_models import (
+    Room,
+    ResourceUtilisation,
+    Schedule,
+    Batch,
+    Faculty
+)
+
+router = APIRouter(
+    prefix="/analytics",
+    tags=["Analytics"]
+)
+
+
+@router.get("/room-utilisation")
+def room_utilisation(db: Session = Depends(get_db)):
+
+    results = (
+        db.query(
+            Room.id,
+            Room.room_number,
+            Room.room_name,
+            Room.room_type,
+            func.sum(
+                ResourceUtilisation.available_hours
+            ).label("total_available_hours"),
+            func.sum(
+                ResourceUtilisation.occupied_hours
+            ).label("total_occupied_hours")
+        )
+        .join(
+            ResourceUtilisation,
+            Room.id == ResourceUtilisation.room_id
+        )
+        .group_by(
+            Room.id,
+            Room.room_number,
+            Room.room_name,
+            Room.room_type
+        )
+        .all()
+    )
+
+    response = []
+
+    for row in results:
+
+        available = float(row.total_available_hours or 0)
+        occupied = float(row.total_occupied_hours or 0)
+
+        if available > 0:
+            percentage = round(
+                (occupied / available) * 100,
+                2
+            )
+        else:
+            percentage = 0
+
+        if percentage < 30:
+            category = "Under-utilised"
+        elif percentage <= 60:
+            category = "Moderately utilised"
+        else:
+            category = "Highly utilised"
+
+        response.append({
+            "room_id": row.id,
+            "room_number": row.room_number,
+            "room_name": row.room_name,
+            "room_type": row.room_type,
+            "total_available_hours": available,
+            "total_occupied_hours": occupied,
+            "utilisation_percentage": percentage,
+            "category": category
+        })
+
+    return response
+
+@router.get("/summary")
+def analytics_summary(db: Session = Depends(get_db)):
+
+    results = (
+        db.query(
+            Room.id,
+            func.sum(
+                ResourceUtilisation.available_hours
+            ).label("available_hours"),
+            func.sum(
+                ResourceUtilisation.occupied_hours
+            ).label("occupied_hours")
+        )
+        .join(
+            ResourceUtilisation,
+            Room.id == ResourceUtilisation.room_id
+        )
+        .group_by(Room.id)
+        .all()
+    )
+
+    total_available = 0
+    total_occupied = 0
+
+    under_utilised = 0
+    moderately_utilised = 0
+    highly_utilised = 0
+
+    for row in results:
+
+        available = float(row.available_hours or 0)
+        occupied = float(row.occupied_hours or 0)
+
+        total_available += available
+        total_occupied += occupied
+
+        if available > 0:
+            percentage = (occupied / available) * 100
+        else:
+            percentage = 0
+
+        if percentage < 30:
+            under_utilised += 1
+
+        elif percentage <= 60:
+            moderately_utilised += 1
+
+        else:
+            highly_utilised += 1
+
+    if total_available > 0:
+        overall_percentage = round(
+            (total_occupied / total_available) * 100,
+            2
+        )
+    else:
+        overall_percentage = 0
+
+    return {
+        "total_rooms": len(results),
+        "total_available_hours": round(total_available, 2),
+        "total_occupied_hours": round(total_occupied, 2),
+        "overall_utilisation_percentage": overall_percentage,
+        "under_utilised_rooms": under_utilised,
+        "moderately_utilised_rooms": moderately_utilised,
+        "highly_utilised_rooms": highly_utilised
+    }
+
+@router.get("/date-wise")
+def date_wise_utilisation(db: Session = Depends(get_db)):
+
+    results = (
+        db.query(
+            ResourceUtilisation.utilisation_date,
+            func.sum(ResourceUtilisation.available_hours).label("total_available_hours"),
+            func.sum(ResourceUtilisation.occupied_hours).label("total_occupied_hours")
+        )
+        .group_by(ResourceUtilisation.utilisation_date)
+        .order_by(ResourceUtilisation.utilisation_date)
+        .all()
+    )
+
+    response = []
+
+    for row in results:
+        available = float(row.total_available_hours or 0)
+        occupied = float(row.total_occupied_hours or 0)
+
+        if available > 0:
+            percentage = round((occupied / available) * 100, 2)
+        else:
+            percentage = 0
+
+        response.append({
+            "date": row.utilisation_date,
+            "total_available_hours": available,
+            "total_occupied_hours": occupied,
+            "utilisation_percentage": percentage
+        })
+
+    return response
+
+@router.get("/room-type")
+def room_type_utilisation(db: Session = Depends(get_db)):
+
+    results = (
+        db.query(
+            Room.room_type,
+            func.sum(ResourceUtilisation.available_hours).label("total_available_hours"),
+            func.sum(ResourceUtilisation.occupied_hours).label("total_occupied_hours")
+        )
+        .join(
+            ResourceUtilisation,
+            Room.id == ResourceUtilisation.room_id
+        )
+        .group_by(Room.room_type)
+        .order_by(Room.room_type)
+        .all()
+    )
+
+    response = []
+
+    for row in results:
+
+        available = float(row.total_available_hours or 0)
+        occupied = float(row.total_occupied_hours or 0)
+
+        if available > 0:
+            percentage = round((occupied / available) * 100, 2)
+        else:
+            percentage = 0
+
+        if percentage < 30:
+            category = "Under-utilised"
+        elif percentage <= 60:
+            category = "Moderately utilised"
+        else:
+            category = "Highly utilised"
+
+        response.append({
+            "room_type": row.room_type,
+            "total_available_hours": available,
+            "total_occupied_hours": occupied,
+            "utilisation_percentage": percentage,
+            "category": category
+        })
+
+    return response
+
+@router.get("/conflicts")
+def detect_schedule_conflicts(db: Session = Depends(get_db)):
+
+    conflicts = []
+
+    schedules = db.query(Schedule).all()
+
+    # -----------------------------------------
+    # 1. Room and Faculty Time Conflicts
+    # -----------------------------------------
+
+    for i in range(len(schedules)):
+
+        schedule_a = schedules[i]
+
+        for j in range(i + 1, len(schedules)):
+
+            schedule_b = schedules[j]
+
+            # Only compare schedules on the same date
+            if schedule_a.schedule_date != schedule_b.schedule_date:
+                continue
+
+            # Check time overlap
+            time_overlap = (
+                schedule_a.start_time < schedule_b.end_time
+                and schedule_a.end_time > schedule_b.start_time
+            )
+
+            if not time_overlap:
+                continue
+
+            # Room conflict
+            if schedule_a.room_id == schedule_b.room_id:
+
+                conflicts.append({
+                    "conflict_type": "Room Conflict",
+                    "schedule_1_id": schedule_a.id,
+                    "schedule_2_id": schedule_b.id,
+                    "room_id": schedule_a.room_id,
+                    "date": schedule_a.schedule_date,
+                    "message": (
+                        f"Room {schedule_a.room_id} is assigned to "
+                        f"multiple schedules at overlapping times."
+                    )
+                })
+
+            # Faculty conflict
+            if schedule_a.faculty_id == schedule_b.faculty_id:
+
+                conflicts.append({
+                    "conflict_type": "Faculty Conflict",
+                    "schedule_1_id": schedule_a.id,
+                    "schedule_2_id": schedule_b.id,
+                    "faculty_id": schedule_a.faculty_id,
+                    "date": schedule_a.schedule_date,
+                    "message": (
+                        f"Faculty {schedule_a.faculty_id} is assigned to "
+                        f"multiple schedules at overlapping times."
+                    )
+                })
+
+    # -----------------------------------------
+    # 2. Capacity Conflicts
+    # -----------------------------------------
+
+    for schedule in schedules:
+
+        room = db.query(Room).filter(
+            Room.id == schedule.room_id
+        ).first()
+
+        batch = db.query(Batch).filter(
+            Batch.id == schedule.batch_id
+        ).first()
+
+        if room and batch:
+
+            if batch.student_count > room.capacity:
+
+                conflicts.append({
+                    "conflict_type": "Capacity Conflict",
+                    "schedule_id": schedule.id,
+                    "room_id": room.id,
+                    "room_capacity": room.capacity,
+                    "batch_id": batch.id,
+                    "student_count": batch.student_count,
+                    "date": schedule.schedule_date,
+                    "message": (
+                        f"Batch has {batch.student_count} students but "
+                        f"Room capacity is only {room.capacity}."
+                    )
+                })
+
+    return {
+        "total_conflicts": len(conflicts),
+        "conflicts": conflicts
+    }
+
+
+@router.get("/export/room-utilisation")
+def export_room_utilisation_csv(db: Session = Depends(get_db)):
+
+    results = (
+        db.query(
+            Room.id,
+            Room.room_number,
+            Room.room_name,
+            Room.room_type,
+            func.sum(
+                ResourceUtilisation.available_hours
+            ).label("total_available_hours"),
+            func.sum(
+                ResourceUtilisation.occupied_hours
+            ).label("total_occupied_hours")
+        )
+        .join(
+            ResourceUtilisation,
+            Room.id == ResourceUtilisation.room_id
+        )
+        .group_by(
+            Room.id,
+            Room.room_number,
+            Room.room_name,
+            Room.room_type
+        )
+        .order_by(Room.id)
+        .all()
+    )
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    # CSV column headings
+    writer.writerow([
+        "Room ID",
+        "Room Number",
+        "Room Name",
+        "Room Type",
+        "Total Available Hours",
+        "Total Occupied Hours",
+        "Utilisation Percentage",
+        "Category"
+    ])
+
+    # Add room utilisation records
+    for row in results:
+
+        available = float(row.total_available_hours or 0)
+        occupied = float(row.total_occupied_hours or 0)
+
+        if available > 0:
+            percentage = round(
+                (occupied / available) * 100, 2
+            )
+        else:
+            percentage = 0
+
+        if percentage < 30:
+            category = "Under-utilised"
+        elif percentage <= 60:
+            category = "Moderately utilised"
+        else:
+            category = "Highly utilised"
+
+        writer.writerow([
+            row.id,
+            row.room_number,
+            row.room_name,
+            row.room_type,
+            available,
+            occupied,
+            percentage,
+            category
+        ])
+
+    output.seek(0)
+
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition":
+                "attachment; filename=room_utilisation_report.csv"
+        }
+    )
+
+
+
+@router.get("/export/date-wise")
+def export_date_wise_utilisation_csv(db: Session = Depends(get_db)):
+
+    results = (
+        db.query(
+            ResourceUtilisation.utilisation_date,
+            func.sum(
+                ResourceUtilisation.available_hours
+            ).label("total_available_hours"),
+            func.sum(
+                ResourceUtilisation.occupied_hours
+            ).label("total_occupied_hours")
+        )
+        .group_by(ResourceUtilisation.utilisation_date)
+        .order_by(ResourceUtilisation.utilisation_date)
+        .all()
+    )
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    # CSV headings
+    writer.writerow([
+        "Date",
+        "Total Available Hours",
+        "Total Occupied Hours",
+        "Utilisation Percentage"
+    ])
+
+    # Write daily utilisation records
+    for row in results:
+
+        available = float(row.total_available_hours or 0)
+        occupied = float(row.total_occupied_hours or 0)
+
+        if available > 0:
+            percentage = round(
+                (occupied / available) * 100, 2
+            )
+        else:
+            percentage = 0
+
+        writer.writerow([
+            row.utilisation_date,
+            available,
+            occupied,
+            percentage
+        ])
+
+    output.seek(0)
+
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition":
+                "attachment; filename=date_wise_utilisation_report.csv"
+        }
+    )
+
+

@@ -1,0 +1,602 @@
+/* Robotics & IoT Virtual Laboratory — Dark Navy Engineering Theme */
+
+.rlab-root {
+  background: #0b1220;
+  color: #e2e8f0;
+  border-radius: 16px;
+  padding: 20px;
+  border: 1px solid #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.35);
+}
+
+.rlab-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.rlab-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #38bdf8;
+  margin-bottom: 4px;
+}
+
+.rlab-eyebrow-sm {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #38bdf8;
+  margin-bottom: 2px;
+}
+
+.rlab-title {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.rlab-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  color: #94a3b8;
+  max-width: 720px;
+}
+
+.rlab-status-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* 6-Module Navigation Strip */
+.rlab-modules-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.rlab-module-card {
+  text-align: left;
+  background: #111a2e;
+  border: 1px solid #1e293b;
+  border-radius: 10px;
+  padding: 11px 12px;
+  color: #cbd5e1;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.rlab-module-card:hover {
+  border-color: #38bdf8;
+  background: #162238;
+  transform: translateY(-1px);
+}
+
+.rlab-module-card.active {
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.16), #111a2e);
+  color: #f8fafc;
+}
+
+.rlab-module-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.rlab-module-num {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.06em;
+}
+
+.rlab-module-state {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.rlab-module-state.live {
+  background: rgba(34, 197, 94, 0.15);
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.35);
+}
+
+.rlab-module-state.planned {
+  background: rgba(148, 163, 184, 0.12);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.rlab-module-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Explorer layout */
+.rlab-explorer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rlab-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #111a2e;
+  border: 1px solid #1e293b;
+  border-radius: 10px;
+}
+
+.rlab-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rlab-toolbar-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+  margin-right: 4px;
+}
+
+.rlab-btn-tool {
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.rlab-btn-tool:hover {
+  border-color: #38bdf8;
+  color: #f8fafc;
+}
+
+.rlab-btn-tool.active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.rlab-btn-ghost {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: transparent;
+  color: #93c5fd;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rlab-btn-ghost:hover {
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.rlab-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.rlab-canvas-card {
+  background: #0d1526;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.rlab-canvas-wrap {
+  width: 100%;
+  height: 480px;
+  position: relative;
+}
+
+.rlab-canvas-hint {
+  padding: 8px 12px;
+  background: #0f172a;
+  border-top: 1px solid #1e293b;
+  font-size: 11.5px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.rlab-side-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.rlab-panel-card {
+  background: #111a2e;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+}
+
+.rlab-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rlab-panel-header h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.rlab-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rlab-muted {
+  margin: 0;
+  font-size: 12.5px;
+  color: #94a3b8;
+  line-height: 1.5;
+}
+
+.rlab-muted-sm {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.rlab-body-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #cbd5e1;
+}
+
+.rlab-part-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.rlab-part-item {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #1e293b;
+  background: #0f172a;
+  color: #e2e8f0;
+  cursor: pointer;
+  font-size: 12px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.rlab-part-item:hover {
+  border-color: #38bdf8;
+  background: #162238;
+}
+
+.rlab-part-desig {
+  font-family: monospace;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.rlab-part-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rlab-part-cat {
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+.rlab-spec-table {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #1e293b;
+}
+
+.rlab-spec-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(30, 41, 59, 0.7);
+  font-size: 12.5px;
+}
+
+.rlab-spec-key {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.rlab-spec-val {
+  color: #f8fafc;
+  text-align: right;
+  font-weight: 600;
+}
+
+.rlab-specs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.rlab-spec-box {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rlab-spec-box-label {
+  font-size: 10.5px;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rlab-spec-box-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+/* Pinout Inspector */
+.rlab-pin-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.rlab-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rlab-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rlab-pill.active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.rlab-search-input {
+  min-width: 220px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 12px;
+}
+
+.rlab-search-input::placeholder {
+  color: #64748b;
+}
+
+.rlab-pin-table-wrap {
+  overflow-x: auto;
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+}
+
+.rlab-pin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.rlab-pin-table th {
+  position: sticky;
+  top: 0;
+  background: #0f172a;
+  color: #94a3b8;
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid #1e293b;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rlab-pin-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(30, 41, 59, 0.65);
+  vertical-align: top;
+}
+
+.rlab-pin-table tbody tr {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.rlab-pin-table tbody tr:hover {
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.rlab-pin-table tbody tr.highlighted {
+  background: rgba(14, 165, 233, 0.16);
+}
+
+.rlab-pin-chip {
+  display: inline-block;
+  font-family: monospace;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #1e293b;
+  color: #38bdf8;
+}
+
+.rlab-pin-name {
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.rlab-muted-cell {
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.rlab-pin-desc {
+  color: #cbd5e1;
+  min-width: 220px;
+}
+
+.rlab-cat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.rlab-cat-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+.rlab-cat-digital { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+.rlab-cat-analog { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; }
+.rlab-cat-power { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+.rlab-cat-uart { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+.rlab-cat-i2c { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+.rlab-cat-spi { background: rgba(20, 184, 166, 0.18); color: #5eead4; }
+
+.rlab-empty-row {
+  text-align: center;
+  padding: 20px;
+  color: #94a3b8;
+}
+
+/* Planned Module Placeholder */
+.rlab-planned-card {
+  background: #111a2e;
+  border: 1px dashed #334155;
+  border-radius: 12px;
+  padding: 36px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.rlab-planned-card h3 {
+  margin: 0;
+  color: #f8fafc;
+}
+
+.rlab-planned-card p {
+  margin: 0;
+  max-width: 560px;
+  color: #94a3b8;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* Responsive */
+@media (max-width: 1180px) {
+  .rlab-modules-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rlab-main-grid {
+    grid-template-columns: 1fr;
+  }
+  .rlab-canvas-wrap {
+    height: 420px;
+  }
+}
+
+@media (max-width: 680px) {
+  .rlab-root {
+    padding: 14px;
+  }
+  .rlab-modules-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rlab-canvas-wrap {
+    height: 340px;
+  }
+}

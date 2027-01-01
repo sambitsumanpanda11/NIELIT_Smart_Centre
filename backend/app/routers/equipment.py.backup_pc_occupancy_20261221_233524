@@ -1,0 +1,190 @@
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
+
+from app.core.deps import require_admin
+from app.database import get_db
+from app.models.database_models import Equipment, Room
+from app.schemas.equipment_schema import EquipmentCreate, EquipmentUpdate
+
+router = APIRouter(
+    prefix="/equipment",
+    tags=["Equipment & Assets"],
+)
+
+
+def _serialize_equipment(item: Equipment, room_lookup: dict[int, Room]) -> dict:
+    room = room_lookup.get(item.room_id) if item.room_id else None
+    return {
+        "id": item.id,
+        "asset_code": item.asset_code,
+        "equipment_name": item.equipment_name,
+        "category": item.category,
+        "brand": item.brand,
+        "model": item.model,
+        "room_id": item.room_id,
+        "room_number": room.room_number if room else None,
+        "room_name": room.room_name if room else None,
+        "purchase_date": item.purchase_date.isoformat() if item.purchase_date else None,
+        "status": item.status or "Active",
+        "created_at": item.created_at.isoformat() if item.created_at else None,
+    }
+
+
+@router.get("")
+@router.get("/", include_in_schema=False)
+def get_equipment(
+    room_id: Optional[int] = Query(default=None),
+    category: Optional[str] = Query(default=None),
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    q: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Equipment)
+
+    if room_id is not None:
+        query = query.filter(Equipment.room_id == room_id)
+    if category and category.strip() and category.lower() != "all":
+        query = query.filter(Equipment.category.ilike(category.strip()))
+    if status_filter and status_filter.strip() and status_filter.lower() != "all":
+        query = query.filter(Equipment.status.ilike(status_filter.strip()))
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                Equipment.asset_code.ilike(term),
+                Equipment.equipment_name.ilike(term),
+                Equipment.category.ilike(term),
+                Equipment.brand.ilike(term),
+                Equipment.model.ilike(term),
+            )
+        )
+
+    items = query.order_by(Equipment.asset_code.asc(), Equipment.id.asc()).all()
+    rooms = db.query(Room).all()
+    room_lookup = {r.id: r for r in rooms}
+    return [_serialize_equipment(item, room_lookup) for item in items]
+
+
+@router.get("/{equipment_id}")
+def get_equipment_by_id(equipment_id: int, db: Session = Depends(get_db)):
+    item = db.query(Equipment).filter(Equipment.id == equipment_id).first()
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Equipment asset not found.",
+        )
+    rooms = db.query(Room).all()
+    room_lookup = {r.id: r for r in rooms}
+    return _serialize_equipment(item, room_lookup)
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)])
+@router.post("/", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)], include_in_schema=False)
+def create_equipment(payload: EquipmentCreate, db: Session = Depends(get_db)):
+    existing = (
+        db.query(Equipment)
+        .filter(Equipment.asset_code.ilike(payload.asset_code.strip()))
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Asset code '{payload.asset_code}' already exists.",
+        )
+
+    if payload.room_id is not None:
+        room = db.query(Room).filter(Room.id == payload.room_id).first()
+        if not room:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Assigned room/lab does not exist.",
+            )
+
+    item = Equipment(
+        asset_code=payload.asset_code,
+        equipment_name=payload.equipment_name,
+        category=payload.category,
+        brand=payload.brand,
+        model=payload.model,
+        room_id=payload.room_id,
+        purchase_date=payload.purchase_date,
+        status=payload.status,
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+
+    rooms = db.query(Room).all()
+    room_lookup = {r.id: r for r in rooms}
+    return {
+        "message": "Equipment asset created successfully.",
+        "equipment": _serialize_equipment(item, room_lookup),
+    }
+
+
+@router.put("/{equipment_id}", dependencies=[Depends(require_admin)])
+def update_equipment(
+    equipment_id: int,
+    payload: EquipmentUpdate,
+    db: Session = Depends(get_db),
+):
+    item = db.query(Equipment).filter(Equipment.id == equipment_id).first()
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Equipment asset not found.",
+        )
+
+    updates = payload.model_dump(exclude_unset=True)
+
+    if "asset_code" in updates and updates["asset_code"]:
+        conflict = (
+            db.query(Equipment)
+            .filter(
+                Equipment.asset_code.ilike(updates["asset_code"]),
+                Equipment.id != equipment_id,
+            )
+            .first()
+        )
+        if conflict:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Asset code '{updates['asset_code']}' already exists.",
+            )
+
+    if "room_id" in updates and updates["room_id"] is not None:
+        room = db.query(Room).filter(Room.id == updates["room_id"]).first()
+        if not room:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Assigned room/lab does not exist.",
+            )
+
+    for field, value in updates.items():
+        setattr(item, field, value)
+
+    db.commit()
+    db.refresh(item)
+
+    rooms = db.query(Room).all()
+    room_lookup = {r.id: r for r in rooms}
+    return {
+        "message": "Equipment asset updated successfully.",
+        "equipment": _serialize_equipment(item, room_lookup),
+    }
+
+
+@router.delete("/{equipment_id}", dependencies=[Depends(require_admin)])
+def delete_equipment(equipment_id: int, db: Session = Depends(get_db)):
+    item = db.query(Equipment).filter(Equipment.id == equipment_id).first()
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Equipment asset not found.",
+        )
+    db.delete(item)
+    db.commit()
+    return {"message": f"Equipment asset '{item.asset_code}' deleted successfully."}

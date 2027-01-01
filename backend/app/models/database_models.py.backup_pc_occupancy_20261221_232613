@@ -1,0 +1,669 @@
+from sqlalchemy import inspect
+from datetime import datetime
+
+from sqlalchemy import (
+    event,
+    Column,
+    Integer,
+    String,
+    Text,
+    Date,
+    Time,
+    DateTime,
+    Numeric,
+    Boolean,
+    ForeignKey,
+    UniqueConstraint,
+    Computed,
+)
+from app.core.encryption import normalize_email, email_lookup_hash
+from app.database import Base
+from app.core.encrypted_types import EncryptedText, EncryptedDate
+from sqlalchemy.orm import relationship
+
+class Building(Base):
+    __tablename__ = "buildings"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False)
+    description = Column(Text)
+    status = Column(String(30))
+    created_at = Column(DateTime)
+
+    floors = relationship("Floor", back_populates="building")
+
+
+class Floor(Base):
+    __tablename__ = "floors"
+
+    id = Column(Integer, primary_key=True)
+
+    building_id = Column(
+        Integer,
+        ForeignKey("buildings.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    floor_number = Column(Integer, nullable=False)
+    name = Column(String(100))
+
+    building = relationship("Building", back_populates="floors")
+    rooms = relationship("Room", back_populates="floor")
+
+
+class Room(Base):
+    __tablename__ = "rooms"
+
+    id = Column(Integer, primary_key=True)
+
+    floor_id = Column(
+        Integer,
+        ForeignKey("floors.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    room_number = Column(String(50), nullable=False)
+    room_name = Column(String(100))
+    room_type = Column(String(50), nullable=False)
+    capacity = Column(Integer, nullable=False)
+    status = Column(String(30))
+    created_at = Column(DateTime, nullable=True)
+
+    # Digital Twin floor-map placement (SVG viewBox coordinates).
+    map_x = Column(Integer, nullable=True)
+    map_y = Column(Integer, nullable=True)
+    map_width = Column(Integer, nullable=True)
+    map_height = Column(Integer, nullable=True)
+    map_visible = Column(Boolean, nullable=False, default=True, server_default="true")
+
+    floor = relationship("Floor", back_populates="rooms")
+    equipment_items = relationship("Equipment", back_populates="room")
+
+
+class Equipment(Base):
+    __tablename__ = "equipment"
+
+    id = Column(Integer, primary_key=True)
+    asset_code = Column(String(50), unique=True, nullable=False)
+    equipment_name = Column(String(100), nullable=False)
+    category = Column(String(50), nullable=False)
+    brand = Column(String(100), nullable=True)
+    model = Column(String(100), nullable=True)
+
+    room_id = Column(
+        Integer,
+        ForeignKey("rooms.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    purchase_date = Column(Date, nullable=True)
+    status = Column(String(30), nullable=True, default="Active")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=True)
+
+    room = relationship("Room", back_populates="equipment_items")
+
+
+
+class Faculty(Base):
+    __tablename__ = "faculty"
+
+    id = Column(Integer, primary_key=True)
+
+    # Operational identifier remains queryable.
+    employee_code = Column(String(50), unique=True, nullable=False)
+
+    # Personal information encrypted at rest.
+    full_name = Column(EncryptedText(), nullable=False)
+    email = Column(EncryptedText(), nullable=True)
+    phone = Column(EncryptedText(), nullable=True)
+    specialization = Column(EncryptedText(), nullable=True)
+
+    # Professional/operational information.
+    designation = Column(String(100), nullable=True)
+    availability_status = Column(String(30), nullable=True)
+
+    created_at = Column(DateTime, nullable=True)
+
+
+
+class Course(Base):
+    __tablename__ = "courses"
+
+    id = Column(Integer, primary_key=True)
+    course_code = Column(String(50), unique=True, nullable=False)
+    course_name = Column(String(150), nullable=False)
+    description = Column(Text)
+    total_training_hours = Column(Integer)
+    required_lab_type = Column(String(100))
+    required_equipment = Column(Text)
+    maximum_batch_size = Column(Integer)
+    created_at = Column(DateTime, nullable=True)
+
+
+class Batch(Base):
+    __tablename__ = "batches"
+
+    id = Column(Integer, primary_key=True)
+    batch_code = Column(String(50), unique=True, nullable=False)
+
+    course_id = Column(
+        Integer,
+        ForeignKey("courses.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    room_id = Column(
+        Integer,
+        ForeignKey("rooms.id"),
+        nullable=True,
+    )
+
+    batch_name = Column(String(150))
+    student_count = Column(Integer, nullable=False)
+    start_date = Column(Date)
+    end_date = Column(Date)
+    status = Column(String(30))
+
+
+class Schedule(Base):
+    __tablename__ = "schedules"
+
+    id = Column(Integer, primary_key=True)
+
+    batch_id = Column(
+        Integer,
+        ForeignKey("batches.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    room_id = Column(
+        Integer,
+        ForeignKey("rooms.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    faculty_id = Column(
+        Integer,
+        ForeignKey("faculty.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    schedule_date = Column(Date, nullable=False)
+    start_time = Column(Time, nullable=False)
+    end_time = Column(Time, nullable=False)
+    training_hours = Column(Numeric(5, 2))
+    status = Column(String(30))
+    created_at = Column(DateTime, nullable=True)
+
+
+class ResourceUtilisation(Base):
+    __tablename__ = "resource_utilisation"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "room_id",
+            "utilisation_date",
+            name="unique_room_utilisation_date",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+
+    room_id = Column(
+        Integer,
+        ForeignKey("rooms.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    utilisation_date = Column(Date, nullable=False)
+    available_hours = Column(Numeric(6, 2), nullable=False)
+    occupied_hours = Column(Numeric(6, 2), nullable=False)
+
+    utilisation_percentage = Column(
+        Numeric(6, 2),
+        Computed(
+            """
+            CASE
+                WHEN available_hours > 0
+                THEN ROUND(
+                    (occupied_hours / available_hours) * 100,
+                    2
+                )
+                ELSE 0
+            END
+            """,
+            persisted=True,
+        ),
+        nullable=True,
+    )
+
+    created_at = Column(DateTime, nullable=True)
+
+
+class RoomUtilisationHistory(Base):
+    __tablename__ = "room_utilisation_history"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "room_id",
+            "utilisation_date",
+            name="uq_room_history_room_date",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+
+    room_id = Column(
+        Integer,
+        ForeignKey("rooms.id"),
+        nullable=False,
+    )
+
+    utilisation_date = Column(Date, nullable=False)
+    available_hours = Column(Numeric(5, 2), nullable=False)
+    occupied_hours = Column(Numeric(5, 2), nullable=False)
+    utilisation_percentage = Column(Numeric(5, 2), nullable=False)
+    schedule_count = Column(Integer, nullable=False)
+    generated_at = Column(DateTime, nullable=True)
+    data_source = Column(String(20), nullable=False)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    username = Column(
+        String(80),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+
+    # Encrypted email; HMAC index supports exact email lookup.
+    email = Column(EncryptedText(), nullable=False)
+
+    email_lookup_hash = Column(
+        String(64),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+
+    full_name = Column(EncryptedText(), nullable=False)
+    mobile_number = Column(EncryptedText(), nullable=True)
+    gender = Column(EncryptedText(), nullable=True)
+    date_of_birth = Column(EncryptedDate(), nullable=True)
+
+    # Passwords remain one-way Argon2 hashes, never reversible encryption.
+    password_hash = Column(String(255), nullable=False)
+
+    role = Column(String(30), nullable=False, default="Staff")
+    requested_role = Column(String(30), nullable=True)
+    department = Column(String(100), nullable=True)
+    designation_or_course = Column(String(150), nullable=True)
+    address = Column(EncryptedText(), nullable=True)
+    employee_or_student_id = Column(String(80), nullable=True)
+
+    faculty_id = Column(
+        Integer,
+        ForeignKey("faculty.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    account_status = Column(
+        String(20),
+        nullable=False,
+        default="Pending",
+        index=True,
+    )
+
+    status_reason = Column(EncryptedText(), nullable=True)
+
+    reviewed_by = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    reviewed_at = Column(DateTime, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    is_email_verified = Column(Boolean, nullable=False, default=False)
+    failed_login_attempts = Column(Integer, nullable=False, default=0)
+    locked_until = Column(DateTime, nullable=True)
+    last_login_at = Column(DateTime, nullable=True)
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        nullable=False,
+    )
+
+    updated_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+        nullable=False,
+    )
+
+    faculty = relationship("Faculty")
+
+    reviewer = relationship(
+        "User",
+        remote_side=[id],
+        foreign_keys=[reviewed_by],
+    )
+
+    sessions = relationship(
+        "UserSession",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
+    tokens = relationship(
+        "AuthToken",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
+def _set_user_email_lookup_hash(mapper, connection, target):
+    state = inspect(target)
+
+    email_changed = state.attrs.email.history.has_changes()
+    lookup_missing = not target.email_lookup_hash
+
+    if email_changed or lookup_missing:
+        if not target.email:
+            raise ValueError("User email cannot be empty.")
+
+        normalized_email = normalize_email(target.email)
+
+        target.email = normalized_email
+        target.email_lookup_hash = email_lookup_hash(normalized_email)
+
+
+event.listen(User, "before_insert", _set_user_email_lookup_hash)
+event.listen(User, "before_update", _set_user_email_lookup_hash)
+
+class AdminAuditLog(Base):
+    __tablename__ = "admin_audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+	
+    admin_user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    target_user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    action = Column(String(50), nullable=False, index=True)
+    details = Column(EncryptedText(), nullable=True)
+    ip_address = Column(EncryptedText(), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    admin_user = relationship("User", foreign_keys=[admin_user_id])
+    target_user = relationship("User", foreign_keys=[target_user_id])
+
+
+
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    # Authentication fields remain queryable.
+    token_jti = Column(String(64), unique=True, nullable=False, index=True)
+    refresh_token_hash = Column(String(128), unique=True, nullable=False, index=True)
+
+    remember_me = Column(Boolean, nullable=False, default=False)
+    expires_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+
+    # Sensitive session metadata encrypted at rest.
+    ip_address = Column(EncryptedText(), nullable=True)
+    user_agent = Column(EncryptedText(), nullable=True)
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        nullable=False,
+    )
+
+    user = relationship("User", back_populates="sessions")
+
+
+class AuthToken(Base):
+    __tablename__ = "auth_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    token_type = Column(String(30), nullable=False)
+    token_hash = Column(String(128), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("User", back_populates="tokens")
+
+
+class EmailOTP(Base):
+    __tablename__ = "email_otps"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+
+    otp_hash = Column(String(64), nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    expires_at = Column(DateTime, nullable=False)
+    last_sent_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        nullable=False,
+    )
+
+
+class RegistrationEmailOTP(Base):
+    __tablename__ = "registration_email_otps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email_lookup_hash = Column(String(64), nullable=False, unique=True, index=True)
+    otp_hash = Column(String(64), nullable=False)
+    verification_token_hash = Column(String(64), nullable=True, index=True)
+    attempts = Column(Integer, nullable=False, default=0)
+    expires_at = Column(DateTime, nullable=False)
+    last_sent_at = Column(DateTime, nullable=False)
+    verified_at = Column(DateTime, nullable=True)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class Student(Base):
+    __tablename__ = "students"
+
+    id = Column(Integer, primary_key=True, index=True)
+    student_id = Column(String(40), unique=True, nullable=False, index=True)
+
+    # Encrypted personal information
+    student_name = Column(EncryptedText(), nullable=False)
+
+    batch_code = Column(String(40), nullable=True, index=True)
+
+    batch_id = Column(
+        Integer,
+        ForeignKey("batches.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    email = Column(EncryptedText(), nullable=True)
+    phone = Column(EncryptedText(), nullable=True)
+    biometric_card_uid = Column(EncryptedText(), nullable=True)
+
+    # Operational status remains queryable
+    status = Column(String(20), nullable=False, default="Active")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+
+class AttendanceLog(Base):
+    __tablename__ = "attendance_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    
+
+         # UUID generated by the source device for duplicate event protection.
+    # Nullable to preserve compatibility with historical records.
+    event_id = Column(
+        String(36),
+        nullable=True,
+        unique=True,
+        index=True,
+    )
+
+
+    # Operational identifier remains queryable.
+    student_id = Column(String(40), nullable=False, index=True)
+
+    # Student personal information encrypted at rest.
+    student_name = Column(EncryptedText(), nullable=True)
+
+    room_id = Column(Integer, nullable=False, index=True)
+    punch_type = Column(String(10), nullable=False)
+    source = Column(String(20), nullable=False, default="HTTP")
+
+    punch_timestamp = Column(
+        DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        index=True,
+    )
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        nullable=False,
+    )
+
+
+
+class FreeSlotBooking(Base):
+    __tablename__ = "free_slot_bookings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    room_id = Column(Integer, nullable=False, index=True)
+
+    # Personal and booking-related information encrypted at rest.
+    batch_name = Column(EncryptedText(), nullable=False)
+    faculty_name = Column(EncryptedText(), nullable=False)
+    session_title = Column(EncryptedText(), nullable=False)
+
+    start_time = Column(String(20), nullable=False)
+    end_time = Column(String(20), nullable=False)
+    booking_date = Column(Date, nullable=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+
+class AlertDismissal(Base):
+    __tablename__ = "alert_dismissals"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    alert_id = Column(String(100), nullable=False, index=True)
+    status = Column(String(20), nullable=False, default="read")
+    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    # Recipient email encrypted at rest.
+    recipient_email = Column(
+        EncryptedText(),
+        nullable=False,
+        default="pandasambitsuman@gmail.com",
+    )
+
+    email_alerts_enabled = Column(Boolean, nullable=False, default=True)
+    min_severity = Column(String(20), nullable=False, default="Medium")
+    notify_equipment_maintenance = Column(Boolean, nullable=False, default=True)
+    notify_pending_users = Column(Boolean, nullable=False, default=True)
+    notify_schedule_conflicts = Column(Boolean, nullable=False, default=True)
+
+    updated_by_user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+
+
+class NotificationDispatchLog(Base):
+    __tablename__ = "notification_dispatch_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    alert_id = Column(String(100), nullable=True, index=True)
+
+    # SHA-256 fingerprint for duplicate dispatch prevention.
+    fingerprint = Column(String(64), nullable=True, index=True)
+
+    # Recipient email encrypted at rest.
+    recipient_email = Column(EncryptedText(), nullable=False)
+
+    subject = Column(String(255), nullable=False)
+    channel = Column(String(20), nullable=False, default="SMTP")
+    status = Column(String(20), nullable=False, default="Simulated")
+
+    # Delivery details encrypted at rest.
+    detail = Column(EncryptedText(), nullable=True)
+
+    triggered_by_user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

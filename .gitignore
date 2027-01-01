@@ -1,0 +1,65 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv/
+backend/venv/
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+dist-ssr/
+*.local
+
+# Environment variables & credentials
+.env
+.env.*
+!.env.example
+backend/.env
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Editor & OS files
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Database backups and exports
+*.dump
+*.sql
+*.sql.gz
+*.backup
+*.bak
+
+# Local recovery copies
+*.before_*
+*.backup.*
+
+# Python test and cache artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local generated datasets and reports
+backend/backups/
+backend/forecasting_dataset.csv
+backend/model_evaluation_results.csv
+backend/model_evaluation_summary.json
+backend/model_test_predictions.csv
+backend/schedule_utilisation_preview.csv
+
